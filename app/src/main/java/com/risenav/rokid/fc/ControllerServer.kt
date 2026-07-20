@@ -99,6 +99,8 @@ class ControllerServer(
             when {
                 method == "GET" && path == "/" ->
                     sendResponse(output, 200, "text/html; charset=utf-8", gamepadPage().toByteArray(Charsets.UTF_8))
+                method == "GET" && path == "/library" ->
+                    sendResponse(output, 200, "text/html; charset=utf-8", libraryPage().toByteArray(Charsets.UTF_8))
                 method == "GET" && path == "/api/roms" -> sendJson(output, romsJson())
                 method == "POST" && path == "/key" -> handleKey(body, output)
                 method == "POST" && path == "/upload" -> handleUpload(body, output)
@@ -273,59 +275,68 @@ class ControllerServer(
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent;
     -webkit-user-select:none; -moz-user-select:none; -ms-user-select:none; user-select:none;
-    -webkit-touch-callout:none; }
-  html,body { margin:0; height:100%; background:#111; color:#eee; font-family:sans-serif;
+    -webkit-touch-callout:none; margin:0; padding:0; }
+  html,body { height:100%; background:#0a0a0c; color:#eee; font-family:sans-serif;
     overflow:hidden; touch-action:none; }
-  body { position:relative; height:100vh; overflow:hidden; }
-  #bar { position:absolute; top:0; left:0; right:0; padding:1.5vh 3vw; font-size:2.2vh;
-    color:#888; display:flex; justify-content:space-between; z-index:2; }
-  #bar button { background:#2c2c2e; border:none; color:#ccc; border-radius:1.2vh;
-    padding:1.2vh 2.5vw; font-size:2.2vh; }
+  body { position:relative; height:100vh; }
+  svg { display:block; }
 
-  /* ===== 十字键：屏幕左侧边缘，vw/vh 相对定位 ===== */
-  .dpad { position:absolute; left:1.5vw; top:50%; transform:translateY(-50%);
-    width:32vw; height:32vw; }
-  .dpad .k { position:absolute; width:10.5vw; height:10.5vw; background:#2c2c2e;
-    border-radius:2vh; display:flex; align-items:center; justify-content:center;
-    font-size:4.5vh; color:#ccc; }
-  .dpad .k.on { background:#4af; color:#fff; }
-  #kU { left:10.75vw; top:0; }
-  #kD { left:10.75vw; top:21.5vw; }
-  #kL { left:0; top:10.75vw; }
-  #kR { left:21.5vw; top:10.75vw; }
+  #bar { position:absolute; top:0; left:0; right:0; padding:1.5vh 3vw;
+    display:flex; justify-content:space-between; align-items:center; z-index:2; }
+  #bar .dot { width:1.2vh; height:1.2vh; border-radius:50%; background:#4c4;
+    display:inline-block; margin-right:1vw; vertical-align:middle; }
+  #bar .lbl { font-size:2vh; color:#888; }
+  #bar a { background:#1c1c20; border:1px solid #333; color:#ccc; border-radius:1.4vh;
+    padding:1vh 2.5vw; font-size:2vh; text-decoration:none; }
 
-  /* ===== A/B 键：屏幕右侧斜排（B 在 A 左下） ===== */
-  .ab .k { position:absolute; width:15vw; height:15vw; border-radius:50%;
-    background:#2c2c2e; display:flex; align-items:center; justify-content:center;
-    font-size:6vh; font-weight:bold; color:#ccc; }
-  .ab .k.on { background:#e74c3c; color:#fff; }
-  #kA { right:1.5vw; top:32vh; }    /* A 右上（靠右边缘） */
-  #kB { right:16.5vw; top:56vh; }   /* B 左下（相对 A 斜下） */
+  /* ===== 十字键：统一圆角方块 + 白色箭头 icon ===== */
+  .dpad { position:absolute; left:2vw; top:50%; transform:translateY(-50%);
+    width:34vw; height:34vw; }
+  .dpad .k { position:absolute; width:11vw; height:11vw; background:#1c1c20;
+    border:1px solid #333; border-radius:2.2vh; display:flex;
+    align-items:center; justify-content:center; transition:background .1s; }
+  .dpad .k.on { background:#3a6df0; border-color:#3a6df0; }
+  .dpad .k svg { width:55%; height:55%; fill:#bbb; }
+  .dpad .k.on svg { fill:#fff; }
+  #kU { left:11.5vw; top:0; }
+  #kD { left:11.5vw; top:23vw; }
+  #kL { left:0; top:11.5vw; }
+  #kR { left:23vw; top:11.5vw; }
 
-  /* ===== START/SELECT：底部中央（上移避开手机浏览器地址栏挤压） ===== */
+  /* ===== A/B 键：圆形，斜排 ===== */
+  .ab .k { position:absolute; width:16vw; height:16vw; border-radius:50%;
+    background:#1c1c20; border:1px solid #333; display:flex;
+    align-items:center; justify-content:center; transition:background .1s; }
+  .ab .k span { font-size:6vh; font-weight:bold; color:#bbb; }
+  .ab .k.on { background:#e04a3a; border-color:#e04a3a; }
+  .ab .k.on span { color:#fff; }
+  #kA { right:2vw; top:30vh; }
+  #kB { right:18vw; top:56vh; }
+
+  /* ===== START/SELECT：胶囊 ===== */
   .ms { position:absolute; bottom:12vh; left:50%; transform:translateX(-50%);
     display:flex; gap:3vw; z-index:2; }
-  .ms .k { padding:1.6vh 4vw; background:#2c2c2e; border-radius:3vh;
-    font-size:2.8vh; color:#ccc; }
-  .ms .k.on { background:#4af; color:#fff; }
+  .ms .k { padding:1.6vh 4.5vw; background:#1c1c20; border:1px solid #333;
+    border-radius:3.5vh; font-size:2.6vh; color:#bbb; letter-spacing:1px;
+    transition:background .1s; }
+  .ms .k.on { background:#3a6df0; border-color:#3a6df0; color:#fff; }
 </style>
 </head>
 <body>
   <div id="bar">
-    <span id="status">已连接</span>
-    <span>
-      <button onclick="showRoms()">游戏库</button>
-    </span>
+    <span class="lbl"><span class="dot"></span>已连接眼镜</span>
+    <a href="/library">游戏库</a>
   </div>
+
   <div class="dpad">
-    <div class="k" id="kU" data-key="UP">▲</div>
-    <div class="k" id="kD" data-key="DOWN">▼</div>
-    <div class="k" id="kL" data-key="LEFT">◀</div>
-    <div class="k" id="kR" data-key="RIGHT">▶</div>
+    <div class="k" id="kU" data-key="UP"><svg viewBox="0 0 24 24"><path d="M12 4l8 10H4z"/></svg></div>
+    <div class="k" id="kD" data-key="DOWN"><svg viewBox="0 0 24 24"><path d="M12 20L4 10h16z"/></svg></div>
+    <div class="k" id="kL" data-key="LEFT"><svg viewBox="0 0 24 24"><path d="M4 12l10-8v16z"/></svg></div>
+    <div class="k" id="kR" data-key="RIGHT"><svg viewBox="0 0 24 24"><path d="M20 12L10 4v16z"/></svg></div>
   </div>
   <div class="ab">
-    <div class="k" id="kB" data-key="B">B</div>
-    <div class="k" id="kA" data-key="A">A</div>
+    <div class="k" id="kB" data-key="B"><span>B</span></div>
+    <div class="k" id="kA" data-key="A"><span>A</span></div>
   </div>
   <div class="ms">
     <div class="k" data-key="SELECT">SELECT</div>
@@ -333,12 +344,10 @@ class ControllerServer(
   </div>
 
 <script>
-// 禁用文本选中和长按菜单（防止按键文字被选中）
 document.addEventListener('selectstart', e => e.preventDefault());
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-// 按键按下/抬起都实时推给眼镜（touchstart/touchend，支持多指）
 const keys = document.querySelectorAll('.k[data-key]');
 function send(key, action) {
   fetch('/key', { method:'POST', body: JSON.stringify({key, action}) }).catch(()=>{});
@@ -348,31 +357,124 @@ keys.forEach(k => {
   k.addEventListener('touchstart', e => { e.preventDefault(); k.classList.add('on'); send(key,'down'); });
   k.addEventListener('touchend',   e => { e.preventDefault(); k.classList.remove('on'); send(key,'up'); });
   k.addEventListener('touchcancel',e => { k.classList.remove('on'); send(key,'up'); });
-  // 鼠标调试
   k.addEventListener('mousedown', () => { k.classList.add('on'); send(key,'down'); });
   k.addEventListener('mouseup',   () => { k.classList.remove('on'); send(key,'up'); });
 });
+</script>
+</body>
+</html>
+""".trimIndent()
 
-// 游戏库弹层：上传/删除 ROM
-async function showRoms() {
+    // ---------- 游戏库管理页 ----------
+
+    private fun libraryPage(): String = """
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游戏库管理</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:sans-serif; background:#0a0a0c; color:#eee; max-width:600px;
+    margin:0 auto; padding:20px 18px 40px; }
+  h1 { font-size:22px; margin-bottom:4px; }
+  .sub { color:#777; font-size:13px; margin-bottom:20px; }
+
+  .card { background:#141418; border:1px solid #26262c; border-radius:16px;
+    padding:18px; margin-bottom:16px; }
+
+  /* 上传区 */
+  .drop { border:2px dashed #3a3a44; border-radius:12px; padding:36px 16px;
+    text-align:center; color:#888; cursor:pointer; transition:.15s; font-size:15px; }
+  .drop.over { border-color:#3a6df0; color:#3a6df0; background:#10131c; }
+  .drop .big { font-size:32px; margin-bottom:8px; }
+  input[type=file] { display:none; }
+
+  /* 游戏列表 */
+  .rom { display:flex; align-items:center; padding:13px 2px;
+    border-bottom:1px solid #222228; }
+  .rom:last-child { border-bottom:none; }
+  .rom .icon { width:38px; height:38px; border-radius:10px; background:#1c1c22;
+    display:flex; align-items:center; justify-content:center; font-size:18px;
+    margin-right:12px; flex-shrink:0; }
+  .rom .name { flex:1; min-width:0; font-size:16px; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .rom button { background:none; border:1px solid #3a3a44; color:#999;
+    border-radius:8px; padding:6px 14px; margin-left:8px; font-size:13px;
+    cursor:pointer; flex-shrink:0; }
+  .rom button.del:hover { border-color:#e04a3a; color:#e04a3a; }
+
+  .empty { text-align:center; color:#555; padding:30px 0; font-size:14px; }
+  .status { text-align:center; font-size:13px; color:#4c4; min-height:20px;
+    margin-top:10px; }
+  .back { display:inline-block; margin-bottom:16px; color:#888; font-size:14px;
+    text-decoration:none; }
+</style>
+</head>
+<body>
+  <a class="back" href="/">← 返回手柄</a>
+  <h1>🎮 游戏库管理</h1>
+  <div class="sub">上传的 .nes 游戏会同步到眼镜</div>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <div class="big">⬆</div>
+      拖拽 .nes 到这里，或点击选择文件
+    </div>
+    <input type="file" id="file" accept=".nes" multiple>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <div id="list"><div class="empty">加载中…</div></div>
+  </div>
+
+<script>
+const ${'$'} = id => document.getElementById(id);
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+
+async function load() {
   const list = await (await fetch('/api/roms')).json();
-  let html = '<b>游戏库 (' + list.length + ')</b><br><br>';
-  list.forEach(r => {
-    html += r.title + ' <button onclick="delRom(\'' + encodeURIComponent(r.file) + '\')">删除</button><br>';
-  });
-  html += '<br><input type="file" id="romFile" accept=".nes">';
-  html += '<button onclick="uploadRom()">上传</button>';
-  const w = window.open('', '_blank', 'width=360,height=480');
-  w.document.write('<meta charset="utf-8"><body style="background:#111;color:#eee;font-family:sans-serif;padding:16px">' + html + '</body>');
-  w.delRom = async f => { await fetch('/delete/' + f, {method:'POST'}); w.close(); showRoms(); };
-  w.uploadRom = async () => {
-    const f = w.document.getElementById('romFile').files[0];
-    if (!f) return;
-    const fd = new FormData(); fd.append('file', f, f.name);
-    await fetch('/upload', {method:'POST', body: fd});
-    w.close(); showRoms();
-  };
+  const el = ${'$'}('list');
+  if (!list.length) { el.innerHTML = '<div class="empty">游戏库为空，先上传几个吧</div>'; return; }
+  el.innerHTML = list.map(r =>
+    '<div class="rom">' +
+      '<div class="icon">🕹</div>' +
+      '<div class="name">' + esc(r.title) + '</div>' +
+      '<button class="del" onclick="del(\'' + encodeURIComponent(r.file) + '\', \'' + esc(r.title) + '\')">删除</button>' +
+    '</div>').join('');
 }
+
+async function del(f, title) {
+  if (!confirm('删除「' + title + '」？')) return;
+  await fetch('/delete/' + f, {method:'POST'});
+  load();
+}
+
+async function upload(files) {
+  if (!files.length) return;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const fd = new FormData();
+    fd.append('file', f, f.name);
+    ${'$'}('status').textContent = '上传中 (' + (i+1) + '/' + files.length + '): ' + f.name;
+    try {
+      await fetch('/upload', {method:'POST', body: fd});
+      ${'$'}('status').textContent = '✓ 完成: ' + f.name;
+    } catch(e) { ${'$'}('status').textContent = '✗ 失败: ' + f.name; }
+  }
+  load();
+}
+
+const drop = ${'$'}('drop'), fi = ${'$'}('file');
+drop.onclick = () => fi.click();
+fi.onchange = () => upload(fi.files);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); };
+
+load();
 </script>
 </body>
 </html>
