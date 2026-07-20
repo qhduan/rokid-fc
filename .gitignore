@@ -1,0 +1,36 @@
+# ---- Android / Gradle ----
+.gradle/
+build/
+*/build/
+app/build/
+local.properties
+*.iml
+.cxx/
+.externalNativeBuild/
+
+# ---- Android Studio / IntelliJ ----
+.idea/
+*.ipr
+*.iws
+navigation/
+captures/
+.output.json
+
+# ---- 签名密钥（不入库，单独备份）----
+*.keystore
+*.jks
+
+# ---- 系统文件 ----
+.DS_Store
+Thumbs.db
+
+# ---- 临时文件 ----
+*.log
+*.tmp
+*.bak
+*~
+
+# ---- 游戏 ROM（商业游戏版权，不入库）----
+# nestest.nes 是公共领域 homebrew 测试 ROM，保留入库用于验证模拟器运行
+roms/
+*.nes.tmp

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 模拟器画面容器：BaseEmulatorActivity 会往里填游戏渲染 View。
+     这个库默认会找特定 id 的容器，先用最简 FrameLayout，实际 id 按库文档调整。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/emulator_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000" />
