@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity() {
         }
         emulatorRunning = true
         try {
+            // 记录当前 ROM 路径，供即时存档/读档使用
+            FcEmulatorActivity.currentRomPath = file.absolutePath
             // 用自定义 Activity 起游戏（manifest 锁竖屏，让 native 渲染方向正确）
             EmulatorManager.getInstance().startGame(this, FcEmulatorActivity::class.java, file)
         } catch (e: Exception) {
@@ -114,6 +116,10 @@ class MainActivity : AppCompatActivity() {
                     // 上传/删除 ROM 后无条件刷新首页（首页可见时才刷新，游戏中不打断）
                     runOnUiThread { if (!emulatorRunning) showHome() }
                 })
+            // 网页音量键 → 调系统音量
+            server.onVolume = { direction -> adjustVolume(direction) }
+            // 网页即时存档/读档 → 操作模拟器
+            server.onState = { action -> quickState(action) }
             server.start()
             controllerServer = server
         } catch (e: Exception) {
@@ -121,17 +127,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 把网页按键事件注入模拟器 */
+    /** 即时存档/读档（存档位 0，转发给运行中的模拟器 Activity），成功时提示 */
+    private fun quickState(action: String): Boolean {
+        val activity = FcEmulatorActivity.current ?: return false
+        val ok = activity.quickState(0, action == "save")
+        runOnUiThread {
+            val msg = if (ok) {
+                if (action == "save") "✓ 已存档" else "✓ 已读档"
+            } else {
+                if (action == "save") "✗ 存档失败" else "✗ 读档失败"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+        return ok
+    }
+
+    /** 调系统音量（媒体音量，直接设值确保生效） */
+    private fun adjustVolume(direction: String) {
+        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        val current = audio.getStreamVolume(stream)
+        val max = audio.getStreamMaxVolume(stream)
+        val target = if (direction == "up") {
+            (current + 1).coerceAtMost(max)
+        } else {
+            (current - 1).coerceAtLeast(0)
+        }
+        android.util.Log.d("VolumeCtrl", "volume $current -> $target (max $max)")
+        audio.setStreamVolume(stream, target, android.media.AudioManager.FLAG_SHOW_UI)
+    }
+
+    /**
+     * 把网页按键事件注入模拟器。
+     * pressKey/unPressKey 是 JNI 调用，native 层自带同步，
+     * 直接在 WebSocket 接收线程调用，不切主线程——
+     * 避免高频按键时 runOnUiThread 队列堆积造成延迟/阻塞。
+     */
     private fun injectKey(key: String, action: String) {
         val controllerKey = keyToControllerKey(key) ?: return
-        runOnUiThread {
-            if (action == "down") {
-                EmulatorManager.getInstance()
-                    .pressKey(EmulatorManager.Player.PLAYER1, controllerKey)
-            } else {
-                EmulatorManager.getInstance()
-                    .unPressKey(EmulatorManager.Player.PLAYER1, controllerKey)
-            }
+        if (action == "down") {
+            EmulatorManager.getInstance()
+                .pressKey(EmulatorManager.Player.PLAYER1, controllerKey)
+        } else {
+            EmulatorManager.getInstance()
+                .unPressKey(EmulatorManager.Player.PLAYER1, controllerKey)
         }
     }
 
